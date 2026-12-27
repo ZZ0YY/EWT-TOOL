@@ -2,25 +2,25 @@
 
 > 支持一键获取E网通试卷答案并自动填写提交，全部免费 🆓
 > 
-> 上学时间停止运营，寒暑假才可能继续运营，届时非常需要志愿者提供ewt账号让我研究，欢迎使用邮箱联系我：zz0yy0601@gmail.com
+> 上学时间停止运营，寒暑假才可能继续运营，欢迎志愿者提供脱敏的测试反馈，请勿发送账号密码，欢迎使用邮箱联系我：zz0yy0601@gmail.com
 > 
 > 使用TG Bot支持自动刷视频，快速刷视频[刷课机器人](https://t.me/ewtkillbot)
 
 ![userscript](https://img.shields.io/badge/Tampermonkey-油猴脚本-brightgreen)
-![version](https://img.shields.io/badge/version-1.0.0-blue)
+![version](https://img.shields.io/badge/version-2.2.1-blue)
 
 ---
 
 ## 📖 介绍
 
-升学e网通刷课助手是一款 Tampermonkey 油猴脚本，在 E网通（ewt360.com）网站侧边栏添加一个浮动面板，帮助您快速扫描并提交独立试卷，自动获取标准答案并填写，实现满分完成。
+升学e网通刷课助手是一款 Tampermonkey 油猴脚本，在 E网通（ewt360.com）页面添加可拖动的浮动面板，支持扫描独立试卷、查看参考答案、自动填写客观题和交卷。
 
 **核心功能：**
-- 📋 自动扫描并列出当前账号下的所有独立试卷
+- 📋 按作业分组显示独立试卷，最多同时发出 5 个扫描请求
 - 🎯 支持在作业详情页只扫描当前作业的试卷
-- 🤖 一键获取标准答案并自动填写提交
-- ✅ 提交后自动批改，满分完成
-- 📦 试卷列表本地缓存，提升加载速度
+- 🤖 查询试卷答案缓存，确认后自动填写提交
+- ✅ 交卷前核对已保存的客观题选项
+- 📦 试卷列表本地缓存 5 分钟，支持移动端和深色模式
 
 ---
 
@@ -40,17 +40,11 @@
 
 ### 第二步：安装本脚本
 
-- **方法一（推荐）：** 从 Greasy Fork 安装
-  1. 访问直链安装页面：[[下载链接](https://photo1.540601.xyz/file/telegram/油猴脚本/1784515009838_ewt-paper-helper.user.js)]
-  这是 Greasy Fork 页面：[[不需要点击](https://greasyfork.org/zh-CN/scripts/587786-%E5%8D%87%E5%AD%A6e%E7%BD%91%E9%80%9A%E5%88%B7%E8%AF%BE%E5%8A%A9%E6%89%8B-%E6%94%AF%E6%8C%81%E4%B8%80%E9%94%AE%E6%8F%90%E4%BA%A4%E8%AF%95%E5%8D%B7%E5%B9%B6%E5%85%A8%E5%AF%B9-bot%E6%94%AF%E6%8C%81%E4%B8%80%E9%94%AE%E5%88%B7%E8%AF%BE)]
-  3. 点击「安装此脚本」按钮
-  4. 在弹出的页面中点击「安装」
+1. 点击 [下载升学e网通刷课助手 v2.2.1](https://raw.githubusercontent.com/ZZ0YY/EWT-TOOL/v2.2.1/dist/ewt-paper-helper.user.js)，或打开 [GitHub Releases](https://github.com/ZZ0YY/EWT-TOOL/releases/latest)，点击发布说明中的脚本下载链接。
+2. 在 Tampermonkey 中核对作者 **ZZ0YY** 和版本号，点击「安装」或「更新」。若浏览器直接下载文件，请用脚本管理器打开 `ewt-paper-helper.user.js`。
+3. 打开管理面板，确认同一脚本只启用一个版本。手机端需使用支持用户脚本的浏览器或扩展。
 
-
-- **方法二：** 从 GitHub Release 安装
-  1. 进入本仓库的 [Releases 页面](https://github.com/ZZ0YY/EWT-TOOL/releases)
-  2. 下载最新的 `ewt-paper-helper.user.js` 文件
-  3. 将文件拖拽到浏览器中，Tampermonkey 会自动识别并提示安装
+[Greasy Fork 页面](https://greasyfork.org/zh-CN/scripts/587786-%E5%8D%87%E5%AD%A6e%E7%BD%91%E9%80%9A%E5%88%B7%E8%AF%BE%E5%8A%A9%E6%89%8B-%E6%94%AF%E6%8C%81%E4%B8%80%E9%94%AE%E6%8F%90%E4%BA%A4%E8%AF%95%E5%8D%B7%E5%B9%B6%E5%85%A8%E5%AF%B9-bot%E6%94%AF%E6%8C%81%E4%B8%80%E9%94%AE%E5%88%B7%E8%AF%BE) 可能晚于 GitHub 更新，请核对版本号。
 
 ### 第三步：授予权限
 
@@ -61,7 +55,6 @@
 | `GM_xmlhttpRequest` | 跨域请求 EWT API 和后端接口 |
 | `GM_setValue / GM_getValue` | 本地缓存试卷列表和用户设置 |
 | `GM_listValues` | 管理缓存数据 |
-| `GM_notification` | 刷卷完成时桌面通知 |
 
 这些权限在安装时会自动申请，无需手动配置。如果 Tampermonkey 弹窗询问是否允许跨域请求，请选择「允许」。
 
@@ -72,43 +65,36 @@
 ### 基本使用
 
 1. 登录 [web.ewt360.com](https://web.ewt360.com) 或 [teacher.ewt360.com](https://teacher.ewt360.com)
-2. 页面右下角会出现一个粉紫色的悬浮按钮 📋
-3. 点击按钮展开侧边栏面板
+2. 点击右下角的蓝色「试卷」按钮打开面板。拖动按钮或标题栏可调整位置，松开后自动保存。手机端面板可上下移动。
 
 ### 首次使用
 
-第一次打开面板时，会显示「关于」页面，包含使用须知和每日限制说明。阅读后点击「我知道了 ✨」按钮开始使用。
+点击「扫描试卷」。查询缓存无需 API Key。需要生成答案时，可通过右上角「设置」填写有读取权限的 Key。Key 仅在当前页面有效，可手动清空或刷新页面清除。
 
 ### 刷新试卷列表
 
-点击面板顶部的「🔄 刷新列表」按钮：
+点击面板顶部的「刷新试卷」图标。扫描范围取决于当前页面。
 
 - **如果在作业详情页**（URL 包含 `homeworkId`）：只扫描当前作业的试卷
-- **在其他页面**：扫描所有作业的试卷
+- **在其他页面**：按作业状态扫描，每种状态最多读取 100 份作业
 
-刷新完成后，试卷会按照作业分组展示，展开即可看到具体试卷。
+刷新完成后，试卷会按照作业分组展示，点击试卷名称即可查看详情。
 
 ### 刷试卷
 
-1. 在试卷列表中，点击目标试卷右侧的绿色「刷」按钮
-2. 脚本会自动：
-   - 调后端获取标准答案
-   - 在浏览器中用您的账号初始化答卷
-   - 填入答案（选择题直接填写正确答案，非选择题利用自批漏洞满分）
-   - 提交试卷并自批
-3. 完成后会显示「✅ 完成」提示
+1. 点击试卷名称查询缓存。若暂无缓存，可以选择「使用当前账号生成答案」。请先阅读确认提示，生成请求最多等待 90 秒。
+2. 核对参考答案后，点击「自动填写客观题并交卷」。确认后会覆盖对应的客观题答案。主观题保留平台已保存的内容，未答题留空。
+3. 脚本会回读同一份答卷，逐题核对客观题。无法核对或选项不一致时会停止交卷，请先在 EWT 答题页检查保存状态。
 
-### 查看关于页面
-
-面板底部有标签栏，点击「ℹ️ 关于」可以随时查看使用须知和链接信息。
+> **交卷提醒**：选择「按当前进度交卷」可能提交空白卷，交卷后未必允许补交。共享缓存的答案可能有误，脚本不自动自批，也不保证满分。
 
 ---
 
 ## ⚠️ 注意事项
 
-### 每日限制
+### 请求频率与额度
 
-为防止滥用，**每个 IP 每天最多刷 20 张试卷**。这是后端限制，无法通过修改脚本绕过。
+Paper API 按 IP、API Key 和服务并发量限制请求。遇到限流或服务繁忙时，请按面板提示等待后再试。实际额度以服务端配置为准。
 
 ### 仅支持独立试卷
 
@@ -126,15 +112,17 @@
 3. 打开「我的账号」，选择已绑定的账号，点击「查询作业进度 / 刷视频」查看视频和打卡任务。具备试卷权限的账号还会显示「刷试卷」。
 4. 回到主菜单，点击「任务进度」查看执行记录。需要安排定时任务时，在对应账号下打开「定时设置」。
 
+**免费与积分**：脚本和 TG 机器人均免费。积分仅用于防止滥用，余额不足时可联系作者 ZZ0YY 免费补充，无需付费。
+
 **积分查询**：发送 `/checkin` 签到（按北京时间每天一次），用 `/points` 查看可用积分。同一 Telegram 用户绑定的多个账号共用积分。
 
 > **账号安全**：绑定前请确认你信任机器人运营方。机器人管理员可查看已绑定账号的密码。请勿复用其他平台的密码，也不要在群聊或 GitHub Issues 中公开登录信息。
 
 ### 隐私说明
 
-- 您的 EWT token（登录凭证）会传递给后端用于验证身份
-- 后端仅使用 token 调用 EWT 官方接口验证有效性，不会存储或用于其他用途
-- 所有刷卷操作在您的浏览器中完成，答案获取由后端完成
+- 扫描作业、保存答案和交卷时，脚本使用当前登录凭据访问 EWT。查询缓存时只向 Paper API 发送试卷编号和可选的 API Key。
+- 选择生成答案并确认后，脚本会把作业编号、API Key 和 EWT Token 发送至 `https://ewt-api.540601.xyz`。服务端会用你的账号获取答案，可能产生查看记录或触发账号风控，生成的答案会进入共享缓存。
+- 仅在信任服务方时授权。请勿在邮件、截图或 Issues 中附上密码、Cookie、Token 或 API Key。
 
 ### 免责声明
 
@@ -145,17 +133,12 @@
 ## 🔧 技术架构
 
 ```
-油猴脚本（浏览器）                   后端（服务器）
-     │                                   │
-     ├─ 扫描试卷列表 ←── EWT API ────────┤
-     │                                   │
-     ├─ POST /api/get-answers ──────────→├─ 验证 EWT Token
-     │  { paper_id, homework_id,         ├─ 后端拿答案
-     │    ewt_token }                    ├─ 返回标准答案
-     │  ←───────────────────────────────┤
-     │                                   │
-     ├─ 前端填卷 → 交卷 → 自批           │
-     │  (EWT API，使用用户自己的 token)    │
+油猴脚本（浏览器）
+├─ EWT API → 扫描作业及独立试卷
+├─ Paper API → GET /api/external/v1/cache/{paper_id}
+│  └─ 未命中且用户确认生成 → 附加 homework_id，凭据放入请求头
+└─ EWT API → 保存客观题 → 回读核对 → 交卷
+
 ```
 
 ---
@@ -163,7 +146,7 @@
 ## 📦 项目结构
 
 ```
-answer-userscript/
+EWT-TOOL/
 ├── src/
 │   ├── main.ts                  # 脚本入口
 │   ├── utils/
@@ -171,9 +154,14 @@ answer-userscript/
 │   │   └── ewtApi.ts            # GM_xmlhttpRequest 封装
 │   ├── services/
 │   │   ├── paperScanner.ts      # EWT API 作业/试卷扫描
-│   │   └── paperFiller.ts       # 答案获取 + 前端填卷流程
+│   │   ├── concurrency.ts       # 扫描并发控制
+│   │   ├── paperApi.ts          # 缓存查询与答案生成
+│   │   └── paperFiller.ts       # 保存、回读与交卷
 │   ├── components/
-│   │   └── SidePanel.ts         # 萌系 UI 侧边栏
+│   │   ├── drag.ts              # 拖动与位置记忆
+│   │   ├── icons.ts             # SVG 图标
+│   │   ├── panel.css            # 面板样式
+│   │   └── SidePanel.ts         # 试卷面板
 │   └── types/
 │       └── index.ts             # 类型定义
 ├── dist/
@@ -186,12 +174,13 @@ answer-userscript/
 
 ## 🛠️ 自行构建
 
-如果您想自行修改并构建脚本：
+建议使用 Node.js 24 和 npm。
 
 ```bash
 git clone https://github.com/ZZ0YY/EWT-TOOL.git
 cd EWT-TOOL
-npm install
+npm ci
+npm test
 npm run build
 ```
 
@@ -201,11 +190,12 @@ npm run build
 
 ## 📄 许可证
 
-[MIT](LICENSE)
+当前 `package.json` 和脚本元数据均标注为 ISC。
 
 ---
 
 ## 💬 联系方式
 
+- 作者：ZZ0YY · [免费补充积分、申请 API Key 或反馈问题](mailto:zz0yy0601@gmail.com)
 - TG 机器人：[TG机器人](https://t.me/ewtkillbot)
 - GitHub Issues：[提交反馈](https://github.com/ZZ0YY/EWT-TOOL/issues)
