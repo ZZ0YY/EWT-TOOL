@@ -1,248 +1,135 @@
-/**
- * 试卷填写服务
- * 调后端拿答案 → 在浏览器里用用户自己的 token 填答卷
- */
-import type { AnswerResponse, Question, AnswerPayload } from "../types";
+import type { Question } from "./paperApi"
+import type { Paper } from "../types"
 
-const BASE = "https://gateway.ewt360.com";
+const gateway = "https://gateway.ewt360.com/api/answerprod/web/answer/"
 
-// ── 调后端拿答案 ──────────────────────────────────────────────
-
-const API_BASE = "https://look.540601.xyz"; // 改成你的公网地址
-
-/** 调 answer-backend 获取标准答案 */
-export async function fetchAnswersFromBackend(
-  paperId: string,
-  homeworkId: number,
-): Promise<AnswerResponse> {
-  const ewtToken = getTokenFromCookie();
+function request(path: string, token: string, payload?: object): Promise<any> {
   return new Promise((resolve, reject) => {
+    const uncertain = () => reject(new Error("请求结果不明，请先到 EWT 核对交卷状态，勿重复提交"))
     GM_xmlhttpRequest({
-      method: "POST",
-      url: `${API_BASE}/api/get-answers`,
-      headers: { "Content-Type": "application/json" },
-      data: JSON.stringify({
-        paper_id: paperId,
-        homework_id: homeworkId,
-        ewt_token: ewtToken,
-      }),
-      responseType: "json",
-      onload(res) {
-        if (res.status >= 200 && res.status < 300) {
-          resolve(res.response as AnswerResponse);
-        } else {
-          reject(new Error(`HTTP ${res.status}`));
-        }
-      },
-      onerror(err) {
-        reject(new Error(String(err)));
-      },
-    });
-  });
-}
-
-// ── 在浏览器里执行刷卷流程 ────────────────────────────────────
-
-/** 在浏览器里完整执行：init → 填答案 → 交卷 → 自批 */
-export async function fillPaperInBrowser(
-  paperId: string,
-  homeworkId: number,
-  answers: Record<string, Question>,
-  onProgress?: (msg: string) => void,
-): Promise<void> {
-  const log = (msg: string) => {
-    console.log(`[paper ${paperId}] ${msg}`);
-    onProgress?.(msg);
-  };
-
-  // 1. Init report
-  log("初始化答卷...");
-  const reportId = await initReport(paperId, homeworkId);
-  log(`reportId=${reportId}`);
-
-  // 2. Submit answers
-  log("填入答案...");
-  await submitAnswers(paperId, reportId, homeworkId, answers);
-  log("答案已提交");
-
-  // 3. Submit paper
-  log("交卷...");
-  await submitPaper(paperId, reportId, homeworkId);
-
-  // 4. Corrected
-  log("自批...");
-  await submitCorrected(paperId, reportId);
-
-  log("✅ 完成！");
-}
-
-
-/** 初始化答卷 → reportId */
-async function initReport(paperId: string, homeworkId: number): Promise<string> {
-  const url = `${BASE}/api/answerprod/web/answer/report?paperId=${paperId}&platform=1&extId=${homeworkId}&bizCode=205&reportId=0&isRepeat=0&homeworkId=${homeworkId}`;
-  return new Promise((resolve, reject) => {
-    GM_xmlhttpRequest({
-      method: "GET",
-      url,
+      method: payload ? "POST" : "GET",
+      url: gateway + path,
+      redirect: "error",
+      nocache: true,
+      timeout: 30000,
       headers: {
-        accept: "application/json, text/plain, */*",
-        token: getTokenFromCookie() ?? "",
-        origin: "https://web.ewt360.com",
-        referer: "https://web.ewt360.com/",
-        "ewt-requestsource": "web",
-        "ewt-contentstyle": "CamelCase",
-        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0.0.0 Safari/537.36",
+        token, "Content-Type": "application/json; charset=UTF-8",
+        "Ewt-Requestsource": "web", "Ewt-Contentstyle": "CamelCase",
+        Origin: "https://web.ewt360.com", Referer: "https://web.ewt360.com/",
       },
+      data: payload ? JSON.stringify(payload) : undefined,
       responseType: "json",
-      onload(res) {
-        const body = res.response as any;
-        if (!body?.success) {
-          const msg = body?.msg ?? "";
-          if (msg.includes("已做过") || msg.includes("已答")) {
-            // retry with isRepeat=1
-            const url2 = `${BASE}/api/answerprod/web/answer/report?paperId=${paperId}&platform=1&extId=${homeworkId}&bizCode=205&reportId=0&isRepeat=1&homeworkId=${homeworkId}`;
-            GM_xmlhttpRequest({
-              method: "GET", url: url2, headers: res.request?.headers ?? {},
-              responseType: "json",
-              onload(r2) {
-                const d2 = (r2.response as any)?.data;
-                resolve(String(d2?.reportId ?? d2?.report ?? d2?.id ?? ""));
-              },
-              onerror: () => reject(new Error("init repeat failed")),
-            });
-          } else {
-            reject(new Error(msg || "init failed"));
-          }
-        } else {
-          const d = body.data;
-          resolve(String(d?.reportId ?? d?.report ?? d?.id ?? ""));
-        }
+      onerror: uncertain, ontimeout: uncertain, onabort: uncertain,
+      onload(r) {
+        if (r.response?.success === false) {
+          reject(new Error(r.response.msg || "EWT 拒绝了请求"))
+        } else if (r.status < 200 || r.status >= 300 || r.response?.success !== true) {
+          uncertain()
+        } else if (r.response.data === false) {
+          reject(new Error("EWT 返回操作失败，已停止"))
+        } else resolve(r.response.data)
       },
-      onerror: () => reject(new Error("network error")),
-    });
-  });
+    })
+  })
 }
 
-/** 提交答案（选择题+非选择题分流，严格匹配 Python 版逻辑） */
-async function submitAnswers(
-  paperId: string,
-  reportId: string,
-  homeworkId: number,
-  questions: Record<string, Question>,
-): Promise<void> {
-  const sel: AnswerPayload[] = [];
-  const notSel: AnswerPayload[] = [];
+function reportNumber(report: any) {
+  const value = report?.reportId ?? report?.report?.reportId ?? report?.report?.id ?? report?.report ?? report?.id
+  if (typeof value === "number" && !Number.isSafeInteger(value)) return ""
+  return typeof value === "string" || typeof value === "number" ? String(value).trim() : ""
+}
 
-  for (const [qid, q] of Object.entries(questions)) {
-    const item: AnswerPayload = {
-      questionId: qid,
-      questionNo: q.questionNo,
-      totalSeconds: 50,
-      cateId: q.cate,
-    };
-    if (q.options?.length > 0) {
-      // 选择题：直接抄答案
-      item.answers = q.rightAnswer ?? [];
-      sel.push(item);
-    } else {
-      // 非选择题：假答案 + 自批漏洞
-      item.answers = [1];
-      item.attachmentImages = [];
-      item.score = q.score ?? 0;
-      item.revision = true;
-      notSel.push(item);
+type Entry = { id?: string | number; questionId?: string | number; myAnswer?: unknown;
+  questionNo?: number | string; cateId?: number | string }
+
+// Only inspect question collections, never the answer key or the outgoing payload.
+function entries(report: any) {
+  const result = new Map<string, Entry>()
+  function collect(value: any, inQuestions = false) {
+    if (Array.isArray(value)) {
+      for (const item of value) collect(item, inQuestions)
+      return
+    }
+    if (!value || typeof value !== "object") return
+    const id = value.questionId ?? value.id
+    if (inQuestions && id != null) {
+      const key = String(id)
+      if (result.has(key)) throw new Error("答卷题目编号重复，已停止交卷")
+      result.set(key, value)
+    }
+    for (const [key, child] of Object.entries(value)) {
+      if (key === "questions" || key === "questionList" || key === "childQuestions") collect(child, true)
+      else if (typeof child === "object" && !["options","myAnswer","rightAnswer"].includes(key)) collect(child)
     }
   }
+  collect(report)
+  return result
+}
 
-  const headers = {
-    accept: "application/json, text/plain, */*",
-    "content-type": "application/json; charset=UTF-8",
-    token: getTokenFromCookie() ?? "",
-    origin: "https://web.ewt360.com",
-    referer: "https://web.ewt360.com/",
-    "ewt-requestsource": "web",
-    "ewt-contentstyle": "CamelCase",
-    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0.0.0 Safari/537.36",
-  };
+function matches(saved: unknown, expected: (string | number)[]) {
+  if (!Array.isArray(saved) || saved.length !== expected.length) return false
+  if (!saved.every(v => typeof v === "string" || Number.isSafeInteger(v))) return false
+  const values = saved.map(String).sort()
+  return expected.map(String).sort().every((v,i) => v.trim() !== "" && v === values[i])
+}
 
-  const postUrl = `${BASE}/api/answerprod/web/answer/submitanswer`;
+export async function submitPaper(paper: Paper, questions: Question[], token: string,
+  progress: (message: string) => void) {
+  if (!token) throw new Error("请先登录 EWT")
+  const paperId = String(paper.paperId)
+  const homeworkId = Number(paper.homeworkId)
+  if (!Number.isSafeInteger(homeworkId) || homeworkId <= 0 || !paperId)
+    throw new Error("作业或试卷编号无效")
 
-  if (sel.length) {
-    console.log("[submitAnswers] 提交选择题:", sel.length, "道");
-    await gmPost(postUrl, headers, {
-      answers: sel, assignPoints: true, bizCode: "205",
-      paperId, platform: "1", reportId, homeworkId,
-    });
+  const started = Date.now()
+  const params = new URLSearchParams({
+    paperId, platform: "1", extId: String(homeworkId), bizCode: "205",
+    reportId: "0", isRepeat: "0", homeworkId: String(homeworkId),
+  })
+  progress("正在打开答卷…")
+  const report = await request("report?" + params, token)
+  const reportId = reportNumber(report)
+  if (!reportId || reportId === "0" || reportId === "[object Object]")
+    throw new Error("未获取到有效答卷编号，已停止交卷")
+
+  const common = { paperId, homeworkId, reportId, platform: "1", bizCode: "205" }
+  // 不写入主观题，保留已保存的内容，未作答的题目留空。
+  const live = entries(report)
+  const ids = new Set<string>()
+  const answers = questions.flatMap((q, index) => {
+    if (!q.obj) return []
+    const id = String(q.id)
+    const item = live.get(id)
+    if (ids.has(id) || (live.size && !item))
+      throw new Error(`第 ${q.no ?? index + 1} 题编号与答卷不匹配，已停止交卷`)
+    ids.add(id)
+    if (!q.ans?.length || q.ans.some(v => !String(v).trim()))
+      throw new Error("客观题答案为空，已停止交卷")
+    return [{
+      questionId: item?.questionId ?? item?.id ?? id,
+      questionNo: item?.questionNo ?? q.no ?? index + 1,
+      cateId: item?.cateId ?? q.cate, answers: q.ans, totalSeconds: 0,
+    }]
+  })
+  if (answers.length) {
+    progress("正在保存客观题答案…")
+    await request("submitanswer", token, { ...common, answers, assignPoints: true })
+    progress("正在核对 EWT 已保存的选项…")
+    params.set("reportId", reportId)
+    const saved = await request("report?" + params, token)
+    if (reportNumber(saved) !== reportId)
+      throw new Error("回读的答卷编号不一致，未交卷")
+    const rows = entries(saved)
+    if (!rows.size || !Array.from(rows.values()).some(row => "myAnswer" in row))
+      throw new Error("平台未返回可核对的作答记录，未交卷。请打开答题页检查选项")
+    const missing = answers.filter(a => !matches(rows.get(String(a.questionId))?.myAnswer, a.answers))
+    if (missing.length) {
+      const first = missing.slice(0,5).map(a => a.questionNo).join("、")
+      throw new Error(`有 ${missing.length} 道客观题未保存或与预期不符（题号 ${first}），未交卷`)
+    }
   }
-  if (notSel.length) {
-    console.log("[submitAnswers] 提交非选择题:", notSel.length, "道");
-    await gmPost(postUrl, headers, {
-      answers: notSel, assignPoints: true, bizCode: 205,
-      paperId, platform: "1", reportId, homeworkId,
-    });
-  }
-}
-
-/** 交卷 */
-async function submitPaper(paperId: string, reportId: string, homeworkId: number): Promise<void> {
-  const headers = {
-    accept: "application/json, text/plain, */*",
-    "content-type": "application/json; charset=UTF-8",
-    token: getTokenFromCookie() ?? "",
-    origin: "https://web.ewt360.com",
-    referer: "https://web.ewt360.com/",
-    "ewt-requestsource": "web",
-    "ewt-contentstyle": "CamelCase",
-    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0.0.0 Safari/537.36",
-  };
-  await gmPost(`${BASE}/api/answerprod/web/answer/submitpaper`, headers, {
-    paperId, platform: "1", reportId,
-    totalSeconds: 60 + Math.random() * 120,
-    bizCode: "205", homeworkId,
-  });
-}
-
-/** 自批 */
-async function submitCorrected(paperId: string, reportId: string): Promise<void> {
-  const headers = {
-    accept: "application/json, text/plain, */*",
-    "content-type": "application/json; charset=UTF-8",
-    token: getTokenFromCookie() ?? "",
-    origin: "https://web.ewt360.com",
-    referer: "https://web.ewt360.com/",
-    "ewt-requestsource": "web",
-    "ewt-contentstyle": "CamelCase",
-    "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/121.0.0.0 Safari/537.36",
-  };
-  await gmPost(`${BASE}/api/answerprod/web/answer/submitCorrected`, headers, {
-    reportId, paperId, platform: "1", bizCode: 205, paperPackageId: null,
-  });
-}
-
-// ── Helpers ────────────────────────────────────────────────────
-
-function getTokenFromCookie(): string | null {
-  const m = document.cookie.match(/(?:^|;\s*)token=([^;]+)/);
-  return m ? decodeURIComponent(m[1]) : null;
-}
-
-function gmPost(url: string, headers: Record<string, any>, data: unknown): Promise<void> {
-  return new Promise((resolve, reject) => {
-    GM_xmlhttpRequest({
-      method: "POST",
-      url,
-      headers,
-      data: JSON.stringify(data),
-      responseType: "json",
-      onload(res) {
-        const body = res.response as any;
-        if (body?.success === false) {
-          reject(new Error(body.msg || "failed"));
-        } else {
-          resolve();
-        }
-      },
-      onerror: () => reject(new Error("network error")),
-    });
-  });
+  progress("正在交卷…")
+  await request("submitpaper", token, {
+    ...common, totalSeconds: Math.floor((Date.now() - started) / 1000),
+  })
 }

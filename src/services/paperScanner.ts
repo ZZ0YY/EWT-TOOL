@@ -2,8 +2,15 @@
  * EWT 作业 & 试卷列表服务
  * 直接调 EWT API 获取数据，带本地缓存（GM_setValue/GM_getValue）
  */
-import { get, coursePost } from "../utils/ewtApi";
+import { limitConcurrency } from "./concurrency";
+import { get, coursePost as post } from "../utils/ewtApi";
 import type { Homework, Task, Paper } from "../types";
+
+// All homework and day requests share the same network budget.
+const scheduleRequest = limitConcurrency(5);
+function coursePost<T>(url: string, data: unknown) {
+  return scheduleRequest(() => post<T>(url, data));
+}
 
 const BASE = "https://gateway.ewt360.com";
 
@@ -84,24 +91,24 @@ export async function getHomeworkList(schoolId: string): Promise<Homework[]> {
   const seen = new Set<number>();
   const all: Homework[] = [];
 
-  for (const status of [1, 2, 3]) {
-    try {
-      const list = await coursePost<Homework[]>(
-        `${BASE}/api/homeworkprod/homework/student/getStudentHomeworkInfo`,
-        { schoolId: Number(schoolId), subject: null, type: null, status, pageIndex: 1, pageSize: 100, notClassSetting: 0 },
-      );
-      for (const hw of list) {
-        if (!seen.has(hw.homeworkId)) {
-          seen.add(hw.homeworkId);
-          all.push(hw);
-        }
+  const lists = await Promise.allSettled([1, 2, 3].map(status =>
+    coursePost<Homework[]>(
+      `${BASE}/api/homeworkprod/homework/student/getStudentHomeworkInfo`,
+      { schoolId: Number(schoolId), subject: null, type: null, status, pageIndex: 1, pageSize: 100, notClassSetting: 0 },
+    )
+  ));
+  if (lists.every(result => result.status === "rejected")) throw new Error("作业列表获取失败，请重试");
+  for (const result of lists) {
+    if (result.status !== "fulfilled" || !Array.isArray(result.value)) continue;
+    for (const hw of result.value) {
+      if (!seen.has(hw.homeworkId)) {
+        seen.add(hw.homeworkId);
+        all.push(hw);
       }
-    } catch {
-      // 某个状态失败不影响其他
     }
   }
 
-  all.sort((a, b) => (b.endTime ?? a.startTime ?? 0) - (a.endTime ?? a.startTime ?? 0));
+  all.sort((a, b) => (b.endTime ?? b.startTime ?? 0) - (a.endTime ?? a.startTime ?? 0));
   return all;
 }
 
@@ -115,14 +122,8 @@ export async function scanSingleHomework(
   schoolId: string,
   homeworkId: number,
 ): Promise<Paper[]> {
-  const cacheKey = `papers_${homeworkId}`;
-  const cached = cacheGet<Paper[]>(cacheKey);
-  if (cached) return cached;
-
   const homework: Homework = { homeworkId, title: `作业 #${homeworkId}`, startTime: 0, endTime: 0 };
-  const papers = await scanIndependentPapers(schoolId, homework);
-  cacheSet(cacheKey, papers);
-  return papers;
+  return scanIndependentPapers(schoolId, homework);
 }
 
 /** 扫描某作业下的所有独立试卷（带缓存 + 天级并发） */
@@ -151,6 +152,7 @@ export async function scanIndependentPapers(
   }
 
   // 2. 并发拉取每天的任务列表
+  let complete = true;
   const dayPromises = days.map(async (day) => {
     const dayId = day.dayId[0];
     const dayTs = day.day;
@@ -183,6 +185,7 @@ export async function scanIndependentPapers(
       }
       return dayPapers;
     } catch {
+      complete = false;
       return [] as Paper[];
     }
   });
@@ -190,15 +193,15 @@ export async function scanIndependentPapers(
   const results = await Promise.all(dayPromises);
   for (const r of results) papers.push(...r);
 
-  cacheSet(cacheKey, papers);
+  if (complete) cacheSet(cacheKey, papers);
   return papers;
 }
 
 /** 从任务对象提取 paperId */
 function extractPaperId(task: Task): string | null {
   const url = task.contentUrl ?? "";
-  const m = url.match(/paperId=([^&]+)/);
-  if (m) return m[1];
+  const m = url.match(/paperId=([^&#]+)/);
+  if (m) { try { return decodeURIComponent(m[1]); } catch { return null; } }
   if (task.contentId) return task.contentId;
   return null;
 }
