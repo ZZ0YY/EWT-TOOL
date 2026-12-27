@@ -70,7 +70,7 @@ export function request<T = unknown>(
             resolve(result);
           }
         } else {
-          reject(new Error(`HTTP ${res.status}: ${res.responseText?.slice(0, 200)}`));
+          reject(new Error(`HTTP ${res.status}`));
         }
       },
       onerror(err) {

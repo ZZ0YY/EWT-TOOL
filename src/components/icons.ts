@@ -1,4 +1,5 @@
 const paths = {
+  log: "M5 3h14v18H5zM9 8h6M9 12h6M9 16h3",
   paper: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 14l2.5 2.5L16 11",
   settings: "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
   close: "M6 6l12 12M18 6 6 18",
