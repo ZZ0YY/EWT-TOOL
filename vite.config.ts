@@ -12,12 +12,12 @@ export default defineConfig({
     monkey({
       entry: "src/main.ts",
       userscript: {
-        name: "EWT 试卷助手",
+        name: "升学e网通刷课助手（支持一键提交试卷并全对）",
         namespace: "ewt360-paper-helper",
         version: "2.2.1",
-        description: "扫描独立试卷，查看参考答案并自动填写客观题、交卷",
+        description: "支持一键获取E网通试卷答案并自动填写提交，刷课功能避免滥用，需使用TG机器人免费提供 全部免费",
         connect: ["web.ewt360.com", "gateway.ewt360.com", ...(base ? [new URL(base).hostname] : [])],
-        author: "离",
+        author: "ZZ0YY",
         match: [
           "https://web.ewt360.com/*",
           "https://teacher.ewt360.com/*",

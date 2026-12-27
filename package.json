@@ -8,7 +8,7 @@
     "build": "tsc && vite build"
   },
   "keywords": [],
-  "author": "",
+  "author": "ZZ0YY",
   "license": "ISC",
   "type": "module",
   "devDependencies": {
