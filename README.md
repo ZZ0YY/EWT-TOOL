@@ -196,6 +196,8 @@ npm run build
 
 ## 💬 联系方式
 
+**v2.3.0 起如何反馈错误**：打开面板底部的「错误日志」，核对内容后点击「复制错误报告」。选择 GitHub Issues（公开）或邮件反馈，粘贴报告并说明报错前的操作。脚本在本地保留最近 50 条错误，可随时清空，不会自动发送。请勿附上密码、Token 或 API Key。
+
 - 作者：ZZ0YY · [免费补充积分、申请 API Key 或反馈问题](mailto:zz0yy0601@gmail.com)
 - TG 机器人：[TG机器人](https://t.me/ewtkillbot)
 - GitHub Issues：[提交反馈](https://github.com/ZZ0YY/EWT-TOOL/issues)

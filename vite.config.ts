@@ -7,14 +7,14 @@ if (base && (!base.startsWith("https://") || new URL(base).origin !== base)) {
 }
 
 export default defineConfig({
-  define: { __PAPER_API__: JSON.stringify(base) },
+  define: { __VERSION__: JSON.stringify("2.3.0"), __PAPER_API__: JSON.stringify(base) },
   plugins: [
     monkey({
       entry: "src/main.ts",
       userscript: {
         name: "升学e网通刷课助手（支持一键提交试卷并全对）",
         namespace: "ewt360-paper-helper",
-        version: "2.2.1",
+        version: "2.3.0",
         description: "支持一键获取E网通试卷答案并自动填写提交，刷课功能避免滥用，需使用TG机器人免费提供 全部免费",
         connect: ["web.ewt360.com", "gateway.ewt360.com", ...(base ? [new URL(base).hostname] : [])],
         author: "ZZ0YY",

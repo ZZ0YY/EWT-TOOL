@@ -1,3 +1,4 @@
+import { record } from "./log"
 /**
  * EWT 作业 & 试卷列表服务
  * 直接调 EWT API 获取数据，带本地缓存（GM_setValue/GM_getValue）
@@ -30,7 +31,8 @@ function cacheGet<T>(key: string): T | null {
     const entry: CacheEntry<T> = JSON.parse(raw);
     if (Date.now() - entry.ts > CACHE_TTL) return null;
     return entry.data;
-  } catch {
+  } catch (error) {
+    record("本地缓存",error)
     return null;
   }
 }
@@ -39,7 +41,8 @@ function cacheSet<T>(key: string, data: T): void {
   try {
     const entry: CacheEntry<T> = { data, ts: Date.now() };
     GM_setValue(`eph_cache_${key}`, JSON.stringify(entry));
-  } catch {
+  } catch (error) {
+    record("本地缓存",error)
     // GM_setValue has size limits, silently ignore overflow
   }
 }
@@ -97,6 +100,9 @@ export async function getHomeworkList(schoolId: string): Promise<Homework[]> {
       { schoolId: Number(schoolId), subject: null, type: null, status, pageIndex: 1, pageSize: 100, notClassSetting: 0 },
     )
   ));
+  for (const result of lists) {
+    if (result.status === "rejected") record("作业列表",result.reason)
+  }
   if (lists.every(result => result.status === "rejected")) throw new Error("作业列表获取失败，请重试");
   for (const result of lists) {
     if (result.status !== "fulfilled" || !Array.isArray(result.value)) continue;
@@ -147,7 +153,8 @@ export async function scanIndependentPapers(
       { homeworkIds: [hid], sceneId: 0, taskDistributionTypeEnum: 1, schoolId: Number(schoolId) },
     );
     days = dist?.days ?? [];
-  } catch {
+  } catch (error) {
+    record("任务分布",error)
     return [];
   }
 
@@ -184,7 +191,8 @@ export async function scanIndependentPapers(
         });
       }
       return dayPapers;
-    } catch {
+    } catch (error) {
+      record("每日任务",error)
       complete = false;
       return [] as Paper[];
     }

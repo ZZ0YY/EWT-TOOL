@@ -1,3 +1,4 @@
+import type { Stage } from "./log"
 import type { Question } from "./paperApi"
 import type { Paper } from "../types"
 
@@ -74,7 +75,7 @@ function matches(saved: unknown, expected: (string | number)[]) {
 }
 
 export async function submitPaper(paper: Paper, questions: Question[], token: string,
-  progress: (message: string) => void) {
+  progress: (message: string) => void, step?: (stage: Stage) => void) {
   if (!token) throw new Error("请先登录 EWT")
   const paperId = String(paper.paperId)
   const homeworkId = Number(paper.homeworkId)
@@ -86,6 +87,7 @@ export async function submitPaper(paper: Paper, questions: Question[], token: st
     paperId, platform: "1", extId: String(homeworkId), bizCode: "205",
     reportId: "0", isRepeat: "0", homeworkId: String(homeworkId),
   })
+  step?.("打开答卷")
   progress("正在打开答卷…")
   const report = await request("report?" + params, token)
   const reportId = reportNumber(report)
@@ -112,8 +114,10 @@ export async function submitPaper(paper: Paper, questions: Question[], token: st
     }]
   })
   if (answers.length) {
+    step?.("保存选项")
     progress("正在保存客观题答案…")
     await request("submitanswer", token, { ...common, answers, assignPoints: true })
+    step?.("核对选项")
     progress("正在核对 EWT 已保存的选项…")
     params.set("reportId", reportId)
     const saved = await request("report?" + params, token)
@@ -128,6 +132,7 @@ export async function submitPaper(paper: Paper, questions: Question[], token: st
       throw new Error(`有 ${missing.length} 道客观题未保存或与预期不符（题号 ${first}），未交卷`)
     }
   }
+  step?.("提交试卷")
   progress("正在交卷…")
   await request("submitpaper", token, {
     ...common, totalSeconds: Math.floor((Date.now() - started) / 1000),

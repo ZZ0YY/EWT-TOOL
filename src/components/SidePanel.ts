@@ -1,3 +1,5 @@
+import { mountLogs } from "./LogPage"
+import { record, type Stage } from "../services/log"
 import { movable } from "./drag"
 import { icon, illustration, subjectIcon } from "./icons"
 import { submitPaper } from "../services/paperFiller"
@@ -39,6 +41,7 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
   document.body.append(host)
   const el = (selector: string) => root.querySelector<HTMLElement>(selector)!
   const panel = el("section"), list = el("main"), launch = el("#launch")
+  mountLogs(panel)
   movable(launch, launch, "eph_launch_position")
   movable(panel, el("header"), "eph_panel_position")
   const back = el("#back"), config = el("#config")
@@ -68,13 +71,18 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
 
   let papers: Paper[] = []
   let busy = false
-  async function run(msg: string, action: () => Promise<void>) {
+  let stage: Stage = "扫描作业"
+  async function run(operation: Stage, msg: string, action: () => Promise<void>) {
     if (busy) return
+    stage = operation
     busy = true
     status(msg)
     panel.setAttribute("aria-busy","true")
     try { await action() }
-    catch (e) { status(e instanceof Error ? e.message : "请求失败") }
+    catch (e) {
+      record(stage,e)
+      status((e instanceof Error ? e.message : "请求失败") + " · 详见错误日志")
+    }
     finally { busy = false; panel.removeAttribute("aria-busy") }
   }
 
@@ -112,7 +120,7 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
   back.onclick = showList
   el("#refresh").onclick = async () => {
     let updated = false
-    await run("正在获取作业…", async () => { papers = await scan(status); updated = true })
+    await run("扫描作业","正在获取作业…", async () => { papers = await scan(status); updated = true })
     if (updated) showList()
   }
 
@@ -131,8 +139,8 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
       if (busy || submitted.has(id)) return
       const detail = count ? `将覆盖 ${count} 道客观题答案，其他题保留已保存内容。` : "只提交平台已保存的内容，可能整卷空白。"
       if (!window.confirm(`确认提交《${p.title}》？${detail}未答题会留空，交卷后可能无法补交。`)) return
-      run("正在准备交卷…", async () => {
-        await submitPaper(p, questions, getToken() || "", status)
+      run("准备交卷","正在准备交卷…", async () => {
+        await submitPaper(p, questions, getToken() || "", status, step => { stage = step })
         submitted.add(id)
         btn.innerHTML = icon("check") + "已交卷"; btn.setAttribute("disabled","")
         status("EWT 已确认交卷，请到平台查看答卷")
@@ -144,12 +152,13 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
     if (busy) return
     if (solve) {
       if (!key.value.trim()) {
+        record("生成答案","缺少 API Key")
         settings(true)
         return status("请先输入具有读取权限的 API Key")
       }
       if (!window.confirm(`将向 ${base} 发送 API Key 和当前账号的 EWT Token，用于生成《${p.title}》的答案。可能产生查看记录、触发账号风控或消耗服务额度。确认继续？`)) return
     }
-    run(solve ? "正在生成，最多等待 90 秒…" : "正在查询缓存…", async () => {
+    run(solve ? "生成答案" : "查询缓存", solve ? "正在生成，最多等待 90 秒…" : "正在查询缓存…", async () => {
       back.hidden = false
       settings(false)
       el("strong").textContent = "试卷详情"
@@ -157,6 +166,7 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
       list.replaceChildren()
       add(list,"h3",p.title)
       if (!base) {
+        record(stage,"未配置答案服务")
         status("未配置答案服务，可直接提交当前答卷")
         addSubmit(p, [])
         return
@@ -164,6 +174,7 @@ export function createPanel(base: string, scan: (progress: (text: string) => voi
       const questions = await readPaper(base,String(p.paperId),key.value.trim(),
         solve ? {homeworkId: Number(p.homeworkId), token: getToken() || ""} : undefined)
       if (!questions) {
+        if (solve) record(stage,"服务暂时无法生成答案")
         status(solve ? "服务暂时无法生成答案" : "暂无缓存")
         addSubmit(p, [])
         if (!solve) {
