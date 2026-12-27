@@ -48,6 +48,9 @@ export function request<T = unknown>(
 
   return new Promise((resolve, reject) => {
     GM_xmlhttpRequest({
+      timeout: 15000,
+      ontimeout: () => reject(new Error("扫描请求超时")),
+      onabort: () => reject(new Error("扫描请求已取消")),
       method,
       url,
       headers,
